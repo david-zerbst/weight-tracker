@@ -31,7 +31,6 @@
   h1 { font-size: 1.6rem; margin-bottom: 1rem; }
   h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }
   .grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
-  .toolbar { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
   .btn-add {
     width: auto;
     padding: 0.85rem 1.8rem;
@@ -109,23 +108,14 @@
 
 <h1>⚖️ Weight Tracker</h1>
 
-<!-- Toolbar -->
-<div class="toolbar card">
-  <button class="btn-primary btn-add" id="openForm">➕ Neuer Eintrag</button>
-  <div class="btn-row" style="flex:1; margin-top:0;">
-    <button class="btn-secondary" id="exportExcel">📊 Excel</button>
-    <button class="btn-secondary" id="exportJson">💾 JSON</button>
-    <button class="btn-secondary" id="importJson">📥 Import</button>
-    <button class="btn-danger" id="clearAll">🗑 Löschen</button>
-  </div>
-  <input type="file" id="importFile" accept=".json" style="display:none;">
-</div>
-
 <div class="grid">
   <!-- Dashboard -->
   <section>
     <div class="card" style="margin-bottom:1rem;">
-      <h2>Dashboard</h2>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.6rem; flex-wrap:wrap;">
+        <h2 style="margin:0;">Dashboard</h2>
+        <button class="btn-primary btn-add" id="openForm">➕ Neuer Eintrag</button>
+      </div>
       <div class="range-bar" id="rangeBar">
         <button data-range="week" class="active">Woche</button>
         <button data-range="month">Monat</button>
@@ -158,6 +148,13 @@
         </table>
         <div class="empty" id="emptyMsg">Noch keine Einträge vorhanden.</div>
       </div>
+      <div class="btn-row" style="margin-top:0.9rem;">
+        <button class="btn-secondary" id="exportExcel">📊 Excel exportieren</button>
+        <button class="btn-secondary" id="exportJson">💾 JSON exportieren</button>
+        <button class="btn-secondary" id="importJson">📥 JSON importieren</button>
+        <button class="btn-danger" id="clearAll" style="flex:0 0 auto;">🗑 Alle löschen</button>
+      </div>
+      <input type="file" id="importFile" accept=".json" style="display:none;">
     </div>
   </section>
 </div>
