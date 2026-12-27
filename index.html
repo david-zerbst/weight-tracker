@@ -145,10 +145,10 @@
         <button data-range="all">Alle</button>
       </div>
       <div class="stats" id="stats"></div>
-      <h2>Gewicht (kg)</h2>
-      <div class="chart-box"><canvas id="weightChart"></canvas></div>
-      <h2>Muskelmasse absolut (kg)</h2>
-      <div class="chart-box"><canvas id="muscleChart"></canvas></div>
+      <h2>Gewicht &amp; Muskelmasse</h2>
+      <div class="chart-box" style="height:300px;"><canvas id="mainChart"></canvas></div>
+      <h2>Körperzusammensetzung (%)</h2>
+      <div class="chart-box"><canvas id="compChart"></canvas></div>
     </div>
 
     <div class="card">
@@ -201,7 +201,7 @@
   var currentRange = "week";
   var sortKey = "date";
   var sortAsc = false;
-  var weightChart = null, muscleChart = null;
+  var mainChart = null, compChart = null;
 
   // ---------- Helfer ----------
   function fmt(n, digits) { return Number(n).toFixed(digits === undefined ? 1 : digits); }
@@ -279,32 +279,76 @@
       var diff = last.weight - first.weight;
       var diffMuscle = muscleKg(last) - muscleKg(first);
       var avg = data.reduce(function (s, e) { return s + e.weight; }, 0) / data.length;
+      var weekData = filterByRange(entries, "week");
+      var weekAvg = weekData.length ? weekData.reduce(function (s, e) { return s + e.weight; }, 0) / weekData.length : null;
+      var fatKg = last.weight * last.fat / 100;
+      var leanKg = last.weight - fatKg;
       statsEl.innerHTML =
         '<div class="stat"><div class="label">Aktuelles Gewicht</div><div class="value">' + fmt(last.weight) + ' kg</div></div>' +
-        '<div class="stat"><div class="label">Ø Gewicht</div><div class="value">' + fmt(avg) + ' kg</div></div>' +
+        '<div class="stat"><div class="label">Ø Gewicht (Zeitraum)</div><div class="value">' + fmt(avg) + ' kg</div></div>' +
+        '<div class="stat"><div class="label">Ø letzte 7 Tage</div><div class="value">' + (weekAvg === null ? "–" : fmt(weekAvg) + " kg") + '</div></div>' +
         '<div class="stat"><div class="label">Veränderung Gewicht</div><div class="value">' + (diff >= 0 ? "+" : "") + fmt(diff) + ' kg</div></div>' +
         '<div class="stat"><div class="label">Veränderung Muskelmasse</div><div class="value">' + (diffMuscle >= 0 ? "+" : "") + fmt(diffMuscle) + ' kg</div></div>' +
-        '<div class="stat"><div class="label">Einträge im Zeitraum</div><div class="value">' + data.length + '</div></div>';
+        '<div class="stat"><div class="label">Fettmasse / fettfreie Masse</div><div class="value">' + fmt(fatKg) + ' / ' + fmt(leanKg) + ' kg</div></div>';
     }
 
-    var weightCtx = document.getElementById("weightChart").getContext("2d");
-    var muscleCtx = document.getElementById("muscleChart").getContext("2d");
+    var mainCtx = document.getElementById("mainChart").getContext("2d");
+    var compCtx = document.getElementById("compChart").getContext("2d");
     var gridColor = "rgba(148,163,184,0.15)";
     var tickColor = "#94a3b8";
 
-    if (weightChart) weightChart.destroy();
-    if (muscleChart) muscleChart.destroy();
+    if (mainChart) mainChart.destroy();
+    if (compChart) compChart.destroy();
 
-    weightChart = new Chart(weightCtx, {
+    // Trendlinie (lineare Regression) fürs Gewicht
+    var trend = trendLine(weights);
+    var mainDatasets = [
+      { label: "Gewicht (kg)", data: weights, yAxisID: "y", borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.15)", fill: true, tension: 0.3, pointRadius: 3 },
+      { label: "Muskelmasse (kg)", data: muscles, yAxisID: "y1", borderColor: "#4ade80", backgroundColor: "rgba(74,222,128,0.1)", fill: false, tension: 0.3, pointRadius: 3 }
+    ];
+    if (trend) {
+      mainDatasets.push({ label: "Gewicht-Trend", data: trend, yAxisID: "y", borderColor: "#facc15", borderDash: [6, 4], fill: false, pointRadius: 0, tension: 0 });
+    }
+
+    mainChart = new Chart(mainCtx, {
       type: "line",
-      data: { labels: labels, datasets: [{ label: "Gewicht (kg)", data: weights, borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.15)", fill: true, tension: 0.3, pointRadius: 3 }] },
-      options: baseOptions("kg", tickColor, gridColor)
+      data: { labels: labels, datasets: mainDatasets },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        scales: {
+          x: { ticks: { color: tickColor, maxTicksLimit: 10 }, grid: { color: gridColor } },
+          y: { position: "left", ticks: { color: "#38bdf8", callback: function (v) { return v + " kg"; } }, grid: { color: gridColor } },
+          y1: { position: "right", ticks: { color: "#4ade80", callback: function (v) { return v + " kg"; } }, grid: { drawOnChartArea: false } }
+        },
+        plugins: { legend: { labels: { color: tickColor } } }
+      }
     });
-    muscleChart = new Chart(muscleCtx, {
+
+    compChart = new Chart(compCtx, {
       type: "line",
-      data: { labels: labels, datasets: [{ label: "Muskelmasse (kg)", data: muscles, borderColor: "#4ade80", backgroundColor: "rgba(74,222,128,0.15)", fill: true, tension: 0.3, pointRadius: 3 }] },
-      options: baseOptions("kg", tickColor, gridColor)
+      data: {
+        labels: labels,
+        datasets: [
+          { label: "Körperfett (%)", data: data.map(function (e) { return e.fat; }), borderColor: "#fb923c", tension: 0.3, pointRadius: 3 },
+          { label: "Wasser (%)", data: data.map(function (e) { return e.water; }), borderColor: "#38bdf8", tension: 0.3, pointRadius: 3 },
+          { label: "Muskelmasse (%)", data: data.map(function (e) { return e.muscle; }), borderColor: "#4ade80", tension: 0.3, pointRadius: 3 }
+        ]
+      },
+      options: baseOptions("%", tickColor, gridColor)
     });
+  }
+
+  // Lineare Regression: Trendgerade als [start, ende]
+  function trendLine(values) {
+    var n = values.length;
+    if (n < 2) return null;
+    var sx = 0, sy = 0, sxy = 0, sxx = 0;
+    for (var i = 0; i < n; i++) { sx += i; sy += values[i]; sxy += i * values[i]; sxx += i * i; }
+    var slope = (n * sxy - sx * sy) / (n * sxx - sx * sx);
+    var intercept = (sy - slope * sx) / n;
+    return [Math.round(intercept * 100) / 100, Math.round((intercept + slope * (n - 1)) * 100) / 100];
   }
 
   function baseOptions(unit, tickColor, gridColor) {
