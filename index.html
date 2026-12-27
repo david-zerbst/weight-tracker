@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weight Tracker</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #0f172a;
+    --card: #1e293b;
+    --card2: #273549;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent2: #4ade80;
+    --danger: #f87171;
+    --border: #334155;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.5;
+    padding: 1rem;
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+  h1 { font-size: 1.6rem; margin-bottom: 1rem; }
+  h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }
+  .grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
+  @media (min-width: 900px) {
+    .grid { grid-template-columns: 340px 1fr; align-items: start; }
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1rem;
+  }
+  label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.2rem; }
+  input, select {
+    width: 100%;
+    padding: 0.5rem 0.6rem;
+    margin-bottom: 0.8rem;
+    background: var(--card2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-size: 1rem;
+  }
+  input:focus, select:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+  button {
+    padding: 0.55rem 1rem;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  .btn-primary { background: var(--accent); color: #082f49; width: 100%; }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-secondary { background: var(--card2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { border-color: var(--accent); }
+  .btn-danger { background: transparent; color: var(--danger); border: 1px solid var(--danger); padding: 0.25rem 0.6rem; font-size: 0.8rem; }
+  .btn-row { display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem; }
+  .btn-row button { flex: 1; white-space: nowrap; }
+  .range-bar { display: flex; gap: 0.4rem; margin-bottom: 0.9rem; flex-wrap: wrap; }
+  .range-bar button {
+    flex: 1; padding: 0.4rem 0.5rem; font-size: 0.85rem;
+    background: var(--card2); color: var(--muted); border: 1px solid var(--border);
+  }
+  .range-bar button.active { background: var(--accent); color: #082f49; border-color: var(--accent); }
+  .chart-box { position: relative; height: 260px; margin-bottom: 1rem; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 0.6rem; margin-bottom: 1rem; }
+  .stat { background: var(--card2); border: 1px solid var(--border); border-radius: 10px; padding: 0.6rem 0.8rem; }
+  .stat .label { font-size: 0.75rem; color: var(--muted); }
+  .stat .value { font-size: 1.15rem; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
+  th, td { padding: 0.5rem 0.6rem; text-align: right; border-bottom: 1px solid var(--border); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--muted); cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--card); }
+  th:hover { color: var(--accent); }
+  th .arrow { font-size: 0.7rem; }
+  .table-wrap { max-height: 420px; overflow-y: auto; }
+  .msg { margin-top: 0.6rem; font-size: 0.85rem; min-height: 1.2em; }
+  .msg.ok { color: var(--accent2); }
+  .msg.err { color: var(--danger); }
+  .empty { color: var(--muted); text-align: center; padding: 1.5rem 0; }
+  footer { color: var(--muted); font-size: 0.75rem; text-align: center; margin-top: 1.5rem; }
+</style>
+</head>
+<body>
+
+<h1>⚖️ Weight Tracker</h1>
+
+<div class="grid">
+  <!-- Eingabemaske -->
+  <section class="card">
+    <h2>Neuer Eintrag</h2>
+    <form id="entryForm">
+      <label for="date">Datum</label>
+      <input type="date" id="date" required>
+
+      <label for="weight">Gewicht (kg)</label>
+      <input type="number" id="weight" step="0.1" min="20" max="400" required placeholder="z. B. 82.5">
+
+      <label for="fat">Körperfett (%)</label>
+      <input type="number" id="fat" step="0.1" min="1" max="70" required placeholder="z. B. 18.5">
+
+      <label for="water">Wasser (%)</label>
+      <input type="number" id="water" step="0.1" min="20" max="80" required placeholder="z. B. 58.0">
+
+      <label for="muscle">Muskelmasse (%)</label>
+      <input type="number" id="muscle" step="0.1" min="5" max="80" required placeholder="z. B. 45.0">
+
+      <button type="submit" class="btn-primary">Speichern</button>
+      <div class="msg" id="formMsg"></div>
+    </form>
+
+    <h2 style="margin-top:1.2rem;">Daten sichern</h2>
+    <div class="btn-row">
+      <button class="btn-secondary" id="exportExcel">📊 Excel exportieren</button>
+      <button class="btn-secondary" id="exportJson">💾 JSON exportieren</button>
+    </div>
+    <div class="btn-row">
+      <button class="btn-secondary" id="importJson">📥 JSON importieren</button>
+      <input type="file" id="importFile" accept=".json" style="display:none;">
+    </div>
+    <div class="btn-row">
+      <button class="btn-danger" id="clearAll" style="flex:1;">Alle Daten löschen</button>
+    </div>
+  </section>
+
+  <!-- Dashboard -->
+  <section>
+    <div class="card" style="margin-bottom:1rem;">
+      <h2>Dashboard</h2>
+      <div class="range-bar" id="rangeBar">
+        <button data-range="week" class="active">Woche</button>
+        <button data-range="month">Monat</button>
+        <button data-range="year">Jahr</button>
+        <button data-range="all">Alle</button>
+      </div>
+      <div class="stats" id="stats"></div>
+      <h2>Gewicht (kg)</h2>
+      <div class="chart-box"><canvas id="weightChart"></canvas></div>
+      <h2>Muskelmasse absolut (kg)</h2>
+      <div class="chart-box"><canvas id="muscleChart"></canvas></div>
+    </div>
+
+    <div class="card">
+      <h2>Alle Einträge</h2>
+      <div class="table-wrap">
+        <table id="dataTable">
+          <thead>
+            <tr>
+              <th data-sort="date">Datum <span class="arrow"></span></th>
+              <th data-sort="weight">Gewicht (kg) <span class="arrow"></span></th>
+              <th data-sort="fat">Fett (%) <span class="arrow"></span></th>
+              <th data-sort="water">Wasser (%) <span class="arrow"></span></th>
+              <th data-sort="muscle">Muskel (%) <span class="arrow"></span></th>
+              <th data-sort="muscleKg">Muskel (kg) <span class="arrow"></span></th>
+              <th></th>
+            </tr>
+          </thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+        <div class="empty" id="emptyMsg">Noch keine Einträge vorhanden.</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<footer>Daten werden lokal im Browser gespeichert (localStorage). Für Geräte-Wechsel: JSON exportieren &amp; importieren.</footer>
+
+<script>
+(function () {
+  "use strict";
+  var STORAGE_KEY = "weightTracker.entries.v1";
+
+  // ---------- Daten ----------
+  function load() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      var arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (e) { return []; }
+  }
+  function save(entries) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(entries));
+  }
+  function sorted(entries) {
+    return entries.slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+  function muscleKg(e) { return e.weight * e.muscle / 100; }
+
+  var entries = load();
+  var currentRange = "week";
+  var sortKey = "date";
+  var sortAsc = false;
+  var weightChart = null, muscleChart = null;
+
+  // ---------- Helfer ----------
+  function fmt(n, digits) { return Number(n).toFixed(digits === undefined ? 1 : digits); }
+  function todayStr() {
+    var d = new Date();
+    var m = String(d.getMonth() + 1).padStart(2, "0");
+    var day = String(d.getDate()).padStart(2, "0");
+    return d.getFullYear() + "-" + m + "-" + day;
+  }
+  function setMsg(el, text, ok) {
+    el.textContent = text;
+    el.className = "msg " + (ok ? "ok" : "err");
+  }
+
+  // ---------- Formular ----------
+  var form = document.getElementById("entryForm");
+  document.getElementById("date").value = todayStr();
+
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    var date = document.getElementById("date").value;
+    var weight = parseFloat(document.getElementById("weight").value);
+    var fat = parseFloat(document.getElementById("fat").value);
+    var water = parseFloat(document.getElementById("water").value);
+    var muscle = parseFloat(document.getElementById("muscle").value);
+    var msg = document.getElementById("formMsg");
+
+    if (!date || isNaN(weight) || isNaN(fat) || isNaN(water) || isNaN(muscle)) {
+      setMsg(msg, "Bitte alle Felder ausfüllen.", false);
+      return;
+    }
+    var existing = entries.findIndex(function (e) { return e.date === date; });
+    var entry = { date: date, weight: weight, fat: fat, water: water, muscle: muscle };
+    if (existing >= 0) entries[existing] = entry; else entries.push(entry);
+    save(entries);
+    form.reset();
+    document.getElementById("date").value = todayStr();
+    setMsg(msg, existing >= 0 ? "Eintrag für " + date + " aktualisiert." : "Eintrag für " + date + " gespeichert.", true);
+    render();
+  });
+
+  // ---------- Zeitraumfilter ----------
+  function filterByRange(list, range) {
+    if (range === "all") return list;
+    var days = range === "week" ? 7 : range === "month" ? 31 : 365;
+    var cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - days);
+    var cutoffStr = cutoff.getFullYear() + "-" +
+      String(cutoff.getMonth() + 1).padStart(2, "0") + "-" +
+      String(cutoff.getDate()).padStart(2, "0");
+    return list.filter(function (e) { return e.date >= cutoffStr; });
+  }
+
+  document.getElementById("rangeBar").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-range]");
+    if (!btn) return;
+    currentRange = btn.dataset.range;
+    document.querySelectorAll("#rangeBar button").forEach(function (b) { b.classList.toggle("active", b === btn); });
+    renderDashboard();
+  });
+
+  // ---------- Dashboard ----------
+  function renderDashboard() {
+    var data = sorted(filterByRange(entries, currentRange));
+    var labels = data.map(function (e) { return e.date; });
+    var weights = data.map(function (e) { return e.weight; });
+    var muscles = data.map(function (e) { return Math.round(muscleKg(e) * 10) / 10; });
+
+    // Statistiken
+    var statsEl = document.getElementById("stats");
+    if (data.length === 0) {
+      statsEl.innerHTML = '<div class="stat"><div class="label">Keine Daten im gewählten Zeitraum</div><div class="value">–</div></div>';
+    } else {
+      var first = data[0], last = data[data.length - 1];
+      var diff = last.weight - first.weight;
+      var diffMuscle = muscleKg(last) - muscleKg(first);
+      var avg = data.reduce(function (s, e) { return s + e.weight; }, 0) / data.length;
+      statsEl.innerHTML =
+        '<div class="stat"><div class="label">Aktuelles Gewicht</div><div class="value">' + fmt(last.weight) + ' kg</div></div>' +
+        '<div class="stat"><div class="label">Ø Gewicht</div><div class="value">' + fmt(avg) + ' kg</div></div>' +
+        '<div class="stat"><div class="label">Veränderung Gewicht</div><div class="value">' + (diff >= 0 ? "+" : "") + fmt(diff) + ' kg</div></div>' +
+        '<div class="stat"><div class="label">Veränderung Muskelmasse</div><div class="value">' + (diffMuscle >= 0 ? "+" : "") + fmt(diffMuscle) + ' kg</div></div>' +
+        '<div class="stat"><div class="label">Einträge im Zeitraum</div><div class="value">' + data.length + '</div></div>';
+    }
+
+    var weightCtx = document.getElementById("weightChart").getContext("2d");
+    var muscleCtx = document.getElementById("muscleChart").getContext("2d");
+    var gridColor = "rgba(148,163,184,0.15)";
+    var tickColor = "#94a3b8";
+
+    if (weightChart) weightChart.destroy();
+    if (muscleChart) muscleChart.destroy();
+
+    weightChart = new Chart(weightCtx, {
+      type: "line",
+      data: { labels: labels, datasets: [{ label: "Gewicht (kg)", data: weights, borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.15)", fill: true, tension: 0.3, pointRadius: 3 }] },
+      options: baseOptions("kg", tickColor, gridColor)
+    });
+    muscleChart = new Chart(muscleCtx, {
+      type: "line",
+      data: { labels: labels, datasets: [{ label: "Muskelmasse (kg)", data: muscles, borderColor: "#4ade80", backgroundColor: "rgba(74,222,128,0.15)", fill: true, tension: 0.3, pointRadius: 3 }] },
+      options: baseOptions("kg", tickColor, gridColor)
+    });
+  }
+
+  function baseOptions(unit, tickColor, gridColor) {
+    return {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { ticks: { color: tickColor, maxTicksLimit: 10 }, grid: { color: gridColor } },
+        y: { ticks: { color: tickColor, callback: function (v) { return v + " " + unit; } }, grid: { color: gridColor } }
+      },
+      plugins: { legend: { labels: { color: tickColor } } }
+    };
+  }
+
+  // ---------- Tabelle ----------
+  function renderTable() {
+    var body = document.getElementById("tableBody");
+    var emptyMsg = document.getElementById("emptyMsg");
+    var data = sorted(entries).slice();
+    if (sortKey) {
+      data.sort(function (a, b) {
+        var va = sortKey === "muscleKg" ? muscleKg(a) : a[sortKey];
+        var vb = sortKey === "muscleKg" ? muscleKg(b) : b[sortKey];
+        var cmp = va < vb ? -1 : va > vb ? 1 : 0;
+        return sortAsc ? cmp : -cmp;
+      });
+    }
+    body.innerHTML = "";
+    emptyMsg.style.display = data.length ? "none" : "block";
+    data.forEach(function (e) {
+      var tr = document.createElement("tr");
+      tr.innerHTML =
+        "<td>" + e.date + "</td>" +
+        "<td>" + fmt(e.weight) + "</td>" +
+        "<td>" + fmt(e.fat) + "</td>" +
+        "<td>" + fmt(e.water) + "</td>" +
+        "<td>" + fmt(e.muscle) + "</td>" +
+        "<td>" + fmt(muscleKg(e)) + "</td>" +
+        '<td><button class="btn-danger" data-date="' + e.date + '">Löschen</button></td>';
+      body.appendChild(tr);
+    });
+    document.querySelectorAll("#dataTable th[data-sort]").forEach(function (th) {
+      th.querySelector(".arrow").textContent = th.dataset.sort === sortKey ? (sortAsc ? "▲" : "▼") : "";
+    });
+  }
+
+  document.getElementById("dataTable").querySelector("thead").addEventListener("click", function (ev) {
+    var th = ev.target.closest("th[data-sort]");
+    if (!th) return;
+    var key = th.dataset.sort;
+    if (sortKey === key) sortAsc = !sortAsc; else { sortKey = key; sortAsc = true; }
+    renderTable();
+  });
+
+  document.getElementById("tableBody").addEventListener("click", function (ev) {
+    var btn = ev.target.closest("button[data-date]");
+    if (!btn) return;
+    entries = entries.filter(function (e) { return e.date !== btn.dataset.date; });
+    save(entries);
+    render();
+  });
+
+  // ---------- Export / Import ----------
+  document.getElementById("exportExcel").addEventListener("click", function () {
+    if (!entries.length) { alert("Keine Daten zum Exportieren."); return; }
+    var rows = sorted(entries).map(function (e) {
+      return { Datum: e.date, "Gewicht (kg)": e.weight, "Körperfett (%)": e.fat, "Wasser (%)": e.water, "Muskelmasse (%)": e.muscle, "Muskelmasse (kg)": Math.round(muscleKg(e) * 100) / 100 };
+    });
+    var ws = XLSX.utils.json_to_sheet(rows);
+    ws["!cols"] = [{ wch: 12 }, { wch: 14 }, { wch: 16 }, { wch: 12 }, { wch: 16 }, { wch: 18 }];
+    var wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "Gewichtsdaten");
+    XLSX.writeFile(wb, "weight-tracker.xlsx");
+  });
+
+  document.getElementById("exportJson").addEventListener("click", function () {
+    var blob = new Blob([JSON.stringify(sorted(entries), null, 2)], { type: "application/json" });
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "weight-tracker-backup.json";
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.getElementById("importJson").addEventListener("click", function () {
+    document.getElementById("importFile").click();
+  });
+  document.getElementById("importFile").addEventListener("change", function (ev) {
+    var file = ev.target.files[0];
+    if (!file) return;
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var arr = JSON.parse(reader.result);
+        if (!Array.isArray(arr)) throw new Error("Ungültiges Format");
+        entries = arr.filter(function (e) { return e && e.date && !isNaN(parseFloat(e.weight)); });
+        save(entries);
+        render();
+        alert(entries.length + " Einträge importiert.");
+      } catch (e) {
+        alert("Import fehlgeschlagen: " + e.message);
+      }
+    };
+    reader.readAsText(file);
+    ev.target.value = "";
+  });
+
+  document.getElementById("clearAll").addEventListener("click", function () {
+    if (confirm("Wirklich ALLE gespeicherten Daten löschen?")) {
+      entries = [];
+      save(entries);
+      render();
+    }
+  });
+
+  // ---------- Render ----------
+  function render() {
+    renderDashboard();
+    renderTable();
+  }
+  render();
+})();
+</script>
+</body>
+</html>
