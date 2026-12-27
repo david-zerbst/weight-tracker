@@ -31,9 +31,22 @@
   h1 { font-size: 1.6rem; margin-bottom: 1rem; }
   h2 { font-size: 1.15rem; margin-bottom: 0.75rem; }
   .grid { display: grid; gap: 1rem; grid-template-columns: 1fr; }
-  @media (min-width: 900px) {
-    .grid { grid-template-columns: 340px 1fr; align-items: start; }
+  .toolbar { display: flex; gap: 0.6rem; align-items: center; margin-bottom: 1rem; flex-wrap: wrap; }
+  .btn-add {
+    width: auto;
+    padding: 0.85rem 1.8rem;
+    font-size: 1.15rem;
+    font-weight: 700;
+    border-radius: 12px;
+    box-shadow: 0 4px 14px rgba(56, 189, 248, 0.4);
   }
+  .btn-add:hover { filter: brightness(1.15); transform: translateY(-1px); }
+  .modal-overlay {
+    position: fixed; inset: 0; background: rgba(2, 6, 23, 0.7);
+    display: none; align-items: center; justify-content: center; z-index: 10; padding: 1rem;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal { width: 100%; max-width: 400px; max-height: 90vh; overflow-y: auto; }
   .card {
     background: var(--card);
     border: 1px solid var(--border);
@@ -96,44 +109,19 @@
 
 <h1>⚖️ Weight Tracker</h1>
 
+<!-- Toolbar -->
+<div class="toolbar card">
+  <button class="btn-primary btn-add" id="openForm">➕ Neuer Eintrag</button>
+  <div class="btn-row" style="flex:1; margin-top:0;">
+    <button class="btn-secondary" id="exportExcel">📊 Excel</button>
+    <button class="btn-secondary" id="exportJson">💾 JSON</button>
+    <button class="btn-secondary" id="importJson">📥 Import</button>
+    <button class="btn-danger" id="clearAll">🗑 Löschen</button>
+  </div>
+  <input type="file" id="importFile" accept=".json" style="display:none;">
+</div>
+
 <div class="grid">
-  <!-- Eingabemaske -->
-  <section class="card">
-    <h2>Neuer Eintrag</h2>
-    <form id="entryForm">
-      <label for="date">Datum</label>
-      <input type="date" id="date" required>
-
-      <label for="weight">Gewicht (kg)</label>
-      <input type="number" id="weight" step="0.1" min="20" max="400" required placeholder="z. B. 82.5">
-
-      <label for="fat">Körperfett (%)</label>
-      <input type="number" id="fat" step="0.1" min="1" max="70" required placeholder="z. B. 18.5">
-
-      <label for="water">Wasser (%)</label>
-      <input type="number" id="water" step="0.1" min="20" max="80" required placeholder="z. B. 58.0">
-
-      <label for="muscle">Muskelmasse (%)</label>
-      <input type="number" id="muscle" step="0.1" min="5" max="80" required placeholder="z. B. 45.0">
-
-      <button type="submit" class="btn-primary">Speichern</button>
-      <div class="msg" id="formMsg"></div>
-    </form>
-
-    <h2 style="margin-top:1.2rem;">Daten sichern</h2>
-    <div class="btn-row">
-      <button class="btn-secondary" id="exportExcel">📊 Excel exportieren</button>
-      <button class="btn-secondary" id="exportJson">💾 JSON exportieren</button>
-    </div>
-    <div class="btn-row">
-      <button class="btn-secondary" id="importJson">📥 JSON importieren</button>
-      <input type="file" id="importFile" accept=".json" style="display:none;">
-    </div>
-    <div class="btn-row">
-      <button class="btn-danger" id="clearAll" style="flex:1;">Alle Daten löschen</button>
-    </div>
-  </section>
-
   <!-- Dashboard -->
   <section>
     <div class="card" style="margin-bottom:1rem;">
@@ -172,6 +160,35 @@
       </div>
     </div>
   </section>
+</div>
+
+<!-- Eingabemaske als Modal -->
+<div class="modal-overlay" id="formModal">
+  <div class="modal card">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.8rem;">
+      <h2 style="margin:0;">Neuer Eintrag</h2>
+      <button class="btn-secondary" id="closeForm" style="width:auto;">✖</button>
+    </div>
+    <form id="entryForm">
+      <label for="date">Datum</label>
+      <input type="date" id="date" required>
+
+      <label for="weight">Gewicht (kg)</label>
+      <input type="number" id="weight" step="0.1" min="20" max="400" required placeholder="z. B. 82.5">
+
+      <label for="fat">Körperfett (%)</label>
+      <input type="number" id="fat" step="0.1" min="1" max="70" required placeholder="z. B. 18.5">
+
+      <label for="water">Wasser (%)</label>
+      <input type="number" id="water" step="0.1" min="20" max="80" required placeholder="z. B. 58.0">
+
+      <label for="muscle">Muskelmasse (%)</label>
+      <input type="number" id="muscle" step="0.1" min="5" max="80" required placeholder="z. B. 45.0">
+
+      <button type="submit" class="btn-primary">Speichern</button>
+      <div class="msg" id="formMsg"></div>
+    </form>
+  </div>
 </div>
 
 <footer>Daten werden lokal im Browser gespeichert (localStorage). Für Geräte-Wechsel: JSON exportieren &amp; importieren.</footer>
@@ -216,9 +233,24 @@
     el.className = "msg " + (ok ? "ok" : "err");
   }
 
-  // ---------- Formular ----------
+  // ---------- Formular (Modal) ----------
   var form = document.getElementById("entryForm");
+  var modal = document.getElementById("formModal");
   document.getElementById("date").value = todayStr();
+
+  document.getElementById("openForm").addEventListener("click", function () {
+    modal.classList.add("open");
+    document.getElementById("weight").focus();
+  });
+  document.getElementById("closeForm").addEventListener("click", function () {
+    modal.classList.remove("open");
+  });
+  modal.addEventListener("click", function (ev) {
+    if (ev.target === modal) modal.classList.remove("open");
+  });
+  document.addEventListener("keydown", function (ev) {
+    if (ev.key === "Escape") modal.classList.remove("open");
+  });
 
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
@@ -240,6 +272,7 @@
     form.reset();
     document.getElementById("date").value = todayStr();
     setMsg(msg, existing >= 0 ? "Eintrag für " + date + " aktualisiert." : "Eintrag für " + date + " gespeichert.", true);
+    modal.classList.remove("open");
     render();
   });
 
