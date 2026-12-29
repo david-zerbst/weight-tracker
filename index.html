@@ -237,8 +237,8 @@
   function axisRange(values) {
     if (!values.length) return null;
     var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
-    var pad = Math.max((hi - lo) * 0.15, 0.5);
-    return [Math.floor((lo - pad) * 10) / 10, Math.ceil((hi + pad) * 10) / 10];
+    if (lo === hi) { lo -= 0.5; hi += 0.5; }
+    return [Math.floor(lo * 10) / 10, Math.ceil(hi * 10) / 10];
   }
   function todayStr() {
     var d = new Date();
@@ -347,7 +347,8 @@
 
     // Trendlinie (lineare Regression) fürs Gewicht
     var trend = trendLine(weights);
-    var mainRange = axisRange(weights.concat(muscles, trend || []));
+    var weightRange = axisRange(weights.concat(trend || []));
+    var muscleRange = axisRange(muscles);
     var mainDatasets = [
       { label: "Gewicht (kg)", data: weights, yAxisID: "y", borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.15)", fill: true, tension: 0.3, pointRadius: 3 },
       { label: "Muskelmasse (kg)", data: muscles, yAxisID: "y1", borderColor: "#4ade80", backgroundColor: "rgba(74,222,128,0.1)", fill: false, tension: 0.3, pointRadius: 3 }
@@ -365,8 +366,8 @@
         interaction: { mode: "index", intersect: false },
         scales: {
           x: { ticks: { color: tickColor, maxTicksLimit: 10 }, grid: { color: gridColor } },
-          y: { position: "left", suggestedMin: mainRange ? mainRange[0] : undefined, suggestedMax: mainRange ? mainRange[1] : undefined, ticks: { color: "#38bdf8", callback: function (v) { return round1(v) + " kg"; } }, grid: { color: gridColor } },
-          y1: { position: "right", suggestedMin: mainRange ? mainRange[0] : undefined, suggestedMax: mainRange ? mainRange[1] : undefined, ticks: { color: "#4ade80", callback: function (v) { return round1(v) + " kg"; } }, grid: { drawOnChartArea: false } }
+          y: { position: "left", suggestedMin: weightRange ? weightRange[0] : undefined, suggestedMax: weightRange ? weightRange[1] : undefined, ticks: { color: "#38bdf8", callback: function (v) { return round1(v) + " kg"; } }, grid: { color: gridColor } },
+          y1: { position: "right", suggestedMin: muscleRange ? muscleRange[0] : undefined, suggestedMax: muscleRange ? muscleRange[1] : undefined, ticks: { color: "#4ade80", callback: function (v) { return round1(v) + " kg"; } }, grid: { drawOnChartArea: false } }
         },
         plugins: { legend: { labels: { color: tickColor } } }
       }
