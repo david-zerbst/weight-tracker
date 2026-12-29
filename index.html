@@ -233,6 +233,13 @@
 
   // ---------- Helfer ----------
   function fmt(n, digits) { return Number(n).toFixed(digits === undefined ? 1 : digits); }
+  function round1(v) { return Math.round(v * 10) / 10; }
+  function axisRange(values) {
+    if (!values.length) return null;
+    var lo = Math.min.apply(null, values), hi = Math.max.apply(null, values);
+    var pad = Math.max((hi - lo) * 0.15, 0.5);
+    return [Math.floor((lo - pad) * 10) / 10, Math.ceil((hi + pad) * 10) / 10];
+  }
   function todayStr() {
     var d = new Date();
     var m = String(d.getMonth() + 1).padStart(2, "0");
@@ -340,6 +347,7 @@
 
     // Trendlinie (lineare Regression) fürs Gewicht
     var trend = trendLine(weights);
+    var mainRange = axisRange(weights.concat(muscles, trend || []));
     var mainDatasets = [
       { label: "Gewicht (kg)", data: weights, yAxisID: "y", borderColor: "#38bdf8", backgroundColor: "rgba(56,189,248,0.15)", fill: true, tension: 0.3, pointRadius: 3 },
       { label: "Muskelmasse (kg)", data: muscles, yAxisID: "y1", borderColor: "#4ade80", backgroundColor: "rgba(74,222,128,0.1)", fill: false, tension: 0.3, pointRadius: 3 }
@@ -357,12 +365,16 @@
         interaction: { mode: "index", intersect: false },
         scales: {
           x: { ticks: { color: tickColor, maxTicksLimit: 10 }, grid: { color: gridColor } },
-          y: { position: "left", ticks: { color: "#38bdf8", callback: function (v) { return v + " kg"; } }, grid: { color: gridColor } },
-          y1: { position: "right", ticks: { color: "#4ade80", callback: function (v) { return v + " kg"; } }, grid: { drawOnChartArea: false } }
+          y: { position: "left", suggestedMin: mainRange ? mainRange[0] : undefined, suggestedMax: mainRange ? mainRange[1] : undefined, ticks: { color: "#38bdf8", callback: function (v) { return round1(v) + " kg"; } }, grid: { color: gridColor } },
+          y1: { position: "right", suggestedMin: mainRange ? mainRange[0] : undefined, suggestedMax: mainRange ? mainRange[1] : undefined, ticks: { color: "#4ade80", callback: function (v) { return round1(v) + " kg"; } }, grid: { drawOnChartArea: false } }
         },
         plugins: { legend: { labels: { color: tickColor } } }
       }
     });
+
+    var compVals = [];
+    data.forEach(function (e) { compVals.push(e.fat, e.water, e.muscle); });
+    var compRange = axisRange(compVals);
 
     compChart = new Chart(compCtx, {
       type: "line",
@@ -374,7 +386,7 @@
           { label: "Muskelmasse (%)", data: data.map(function (e) { return e.muscle; }), borderColor: "#4ade80", tension: 0.3, pointRadius: 3 }
         ]
       },
-      options: baseOptions("%", tickColor, gridColor)
+      options: baseOptions("%", tickColor, gridColor, compRange)
     });
   }
 
@@ -389,13 +401,15 @@
     return [Math.round(intercept * 100) / 100, Math.round((intercept + slope * (n - 1)) * 100) / 100];
   }
 
-  function baseOptions(unit, tickColor, gridColor) {
+  function baseOptions(unit, tickColor, gridColor, range) {
+    var y = { ticks: { color: tickColor, callback: function (v) { return round1(v) + " " + unit; } }, grid: { color: gridColor } };
+    if (range) { y.suggestedMin = range[0]; y.suggestedMax = range[1]; }
     return {
       responsive: true,
       maintainAspectRatio: false,
       scales: {
         x: { ticks: { color: tickColor, maxTicksLimit: 10 }, grid: { color: gridColor } },
-        y: { ticks: { color: tickColor, callback: function (v) { return v + " " + unit; } }, grid: { color: gridColor } }
+        y: y
       },
       plugins: { legend: { labels: { color: tickColor } } }
     };
